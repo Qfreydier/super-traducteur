@@ -1,0 +1,179 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101318">
+<title>Super Traducteur</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:22px;background:#101318;color:#fff;font-family:Arial,sans-serif;max-width:650px;margin:auto}
+h1{font-size:30px;margin-bottom:5px}
+p{color:#aab4c0}
+.panel{background:#1b2029;border:1px solid #343c49;border-radius:18px;padding:18px;margin:18px 0}
+label{display:block;color:#aab4c0;margin-bottom:9px}
+select,textarea{width:100%;padding:15px;border-radius:12px;border:1px solid #46505e;background:#11161d;color:white;font-size:16px}
+textarea{min-height:105px;resize:vertical}
+button{width:100%;padding:16px;border:0;border-radius:13px;background:#55d6a5;color:#092018;font-weight:bold;font-size:16px;margin-top:10px}
+.secondary{background:#35404e;color:white}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.result{white-space:pre-wrap;padding:12px 0;line-height:1.5}
+#status{color:#55d6a5;min-height:25px}
+.entry{border-top:1px solid #394352;padding:12px 0;overflow-wrap:anywhere}
+small{color:#55d6a5}
+</style>
+</head>
+<body>
+
+<p>VOTRE INTERPRÈTE DE POCHE</p>
+<h1>Super Traducteur</h1>
+<p>Parlez naturellement. Comprenez-vous.</p>
+
+<div class="panel">
+<label>Langue étrangère</label>
+<select id="lang">
+<option value="th">Thaï</option>
+<option value="en">Anglais</option>
+<option value="es">Espagnol</option>
+<option value="de">Allemand</option>
+<option value="it">Italien</option>
+<option value="pt">Portugais</option>
+<option value="zh">Chinois</option>
+<option value="ja">Japonais</option>
+<option value="ar">Arabe</option>
+<option value="ru">Russe</option>
+<option value="nl">Néerlandais</option>
+<option value="ko">Coréen</option>
+</select>
+</div>
+
+<div class="panel">
+<h2>🇫🇷 Français → étranger</h2>
+<textarea id="source" placeholder="Écris ou dicte ta phrase en français..."></textarea>
+<div class="grid">
+<button class="secondary" onclick="dictate('source','fr-FR')">🎙️ Dicter</button>
+<button onclick="translateText('out')">Traduire</button>
+</div>
+<div id="out" class="result"></div>
+<button class="secondary" onclick="speak('out',document.getElementById('lang').value)">🔊 Écouter</button>
+</div>
+
+<div class="panel">
+<h2>🌍 Étranger → français</h2>
+<textarea id="incoming" placeholder="Écris ou dicte la phrase entendue..."></textarea>
+<div class="grid">
+<button class="secondary" onclick="dictate('incoming',speechLocale())">🎙️ Dicter</button>
+<button onclick="translateText('back')">Traduire</button>
+</div>
+<div id="back" class="result"></div>
+<button class="secondary" onclick="speak('back','fr-FR')">🔊 Écouter en français</button>
+</div>
+
+<div class="panel">
+<h2>📖 Historique</h2>
+<div id="history"><p>Aucune traduction.</p></div>
+<button class="secondary" onclick="clearHistory()">Effacer l'historique</button>
+</div>
+
+<p id="status"></p>
+
+<script>
+const $=id=>document.getElementById(id);
+
+async function translateText(direction){
+ const incoming=direction==='back';
+ const source=$(incoming?'incoming':'source');
+ const result=$(direction);
+ const language=$('lang').value;
+ const pair=incoming?language+'|fr':'fr|'+language;
+
+ if(!source.value.trim()){
+  $('status').textContent='Écris ou dicte une phrase.';
+  return;
+ }
+
+ $('status').textContent='Traduction en cours...';
+
+ try{
+  const url='https://api.mymemory.translated.net/get?q='+
+  encodeURIComponent(source.value)+'&langpair='+pair;
+  const response=await fetch(url);
+  if(!response.ok)throw Error('Service indisponible.');
+  const data=await response.json();
+
+  if(data.responseStatus!==200)
+   throw Error(data.responseDetails||'Traduction impossible.');
+
+  const translation=data.responseData.translatedText;
+  result.textContent=translation;
+  addHistory(source.value,translation);
+  $('status').textContent='Traduction terminée.';
+ }catch(error){
+  $('status').textContent=error.message+' Réessaie plus tard.';
+ }
+}
+
+function dictate(id,locale){
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Recognition){
+  $('status').textContent='Utilise le micro du clavier Android pour dicter.';
+  return;
+ }
+ const recognition=new Recognition();
+ recognition.lang=locale;
+ recognition.interimResults=false;
+ recognition.onresult=e=>{
+  $(id).value=e.results[0][0].transcript;
+ };
+ recognition.onerror=()=>{
+  $('status').textContent='Dictée impossible. Essaie le micro du clavier.';
+ };
+ recognition.start();
+}
+
+function speechLocale(){
+ const code=$('lang').value;
+ const locales={
+ th:'th-TH',en:'en-US',es:'es-ES',de:'de-DE',
+ it:'it-IT',pt:'pt-PT',zh:'zh-CN',ja:'ja-JP',
+ ar:'ar-SA',ru:'ru-RU',nl:'nl-NL',ko:'ko-KR'
+ };
+ return locales[code]||'en-US';
+}
+
+function speak(id,locale){
+ const text=$(id).textContent;
+ if(!text)return;
+ if(!('speechSynthesis' in window)){
+  $('status').textContent='Lecture audio indisponible.';
+  return;
+ }
+ speechSynthesis.cancel();
+ const utterance=new SpeechSynthesisUtterance(text);
+ utterance.lang=locale;
+ speechSynthesis.speak(utterance);
+}
+
+function addHistory(original,translation){
+ if($('history').querySelector('p'))$('history').innerHTML='';
+ const entry=document.createElement('div');
+ entry.className='entry';
+ const a=document.createElement('small');
+ a.textContent='ORIGINAL';
+ const first=document.createElement('p');
+ first.textContent=original;
+ const b=document.createElement('small');
+ b.textContent='TRADUCTION';
+ const second=document.createElement('p');
+ second.textContent=translation;
+ entry.append(a,first,b,second);
+ $('history').prepend(entry);
+}
+
+function clearHistory(){
+ $('history').innerHTML='<p>Aucune traduction.</p>';
+}
+</script>
+</body>
+</html>
